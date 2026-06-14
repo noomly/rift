@@ -4,7 +4,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 
 use crate::actor::app::WindowId;
-use crate::common::collections::HashMap;
+use crate::common::collections::{HashMap, HashSet};
 use crate::model::VirtualWorkspaceId;
 use crate::model::reactor::WindowState;
 use crate::sys::screen::SpaceId;
@@ -37,6 +37,7 @@ pub struct WindowWorkspaceInfo {
 pub struct WindowRegistry {
     windows: HashMap<WindowId, WindowRecord>,
     window_servers: HashMap<WindowServerId, WindowServerRecord>,
+    pending_first_layout_resize: HashSet<WindowId>,
 }
 
 impl WindowRegistry {
@@ -50,6 +51,19 @@ impl WindowRegistry {
 
     pub(crate) fn insert_window(&mut self, window_id: WindowId, window: WindowState) {
         self.windows.entry(window_id).or_default().state = Some(window);
+    }
+
+    pub(crate) fn mark_pending_first_layout_resize(&mut self, window_id: WindowId) {
+        self.pending_first_layout_resize.insert(window_id);
+    }
+
+    pub(crate) fn take_pending_first_layout_resize(&mut self, window_id: WindowId) -> bool {
+        self.pending_first_layout_resize.remove(&window_id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_pending_first_layout_resize(&self, window_id: WindowId) -> bool {
+        self.pending_first_layout_resize.contains(&window_id)
     }
 
     pub fn contains_window(&self, window_id: WindowId) -> bool { self.window(window_id).is_some() }
@@ -293,6 +307,7 @@ impl WindowRegistry {
     }
 
     pub fn remove_window(&mut self, window_id: WindowId) {
+        self.pending_first_layout_resize.remove(&window_id);
         self.windows.remove(&window_id);
         let server_ids: Vec<_> = self
             .window_servers

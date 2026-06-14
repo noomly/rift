@@ -134,6 +134,98 @@ fn it_ignores_stale_resize_events() {
 }
 
 #[test]
+fn window_created_does_not_seed_pending_frame_transaction() {
+    let mut reactor = Reactor::new_for_test(LayoutEngine::new(
+        &crate::common::config::VirtualWorkspaceSettings::default(),
+        &crate::common::config::LayoutSettings::default(),
+        None,
+    ));
+    let space = SpaceId::new(1);
+    reactor.handle_event(screen_params_event(
+        vec![CGRect::new(CGPoint::new(0., 0.), CGSize::new(1000., 1000.))],
+        vec![Some(space)],
+        vec![],
+    ));
+
+    let wid = WindowId::new(1, 1);
+    let window = make_window(1);
+    let wsid = window.sys_id.expect("window has server id");
+    let ws_info = WindowServerInfo {
+        id: wsid,
+        pid: wid.pid,
+        layer: 0,
+        frame: window.frame,
+        min_frame: CGSize::ZERO,
+        max_frame: CGSize::ZERO,
+    };
+
+    super::events::window::WindowEventHandler::handle_window_created(
+        &mut reactor,
+        wid,
+        window,
+        Some(ws_info),
+        Some(MouseState::Up),
+    );
+
+    assert!(reactor.transaction_manager.get_target_frame(wsid).is_none());
+    assert!(reactor.window_manager.has_pending_first_layout_resize(wid));
+}
+
+#[test]
+fn window_server_refresh_preserves_frame_while_request_pending() {
+    let mut apps = Apps::new();
+    let mut reactor = Reactor::new_for_test(LayoutEngine::new(
+        &crate::common::config::VirtualWorkspaceSettings::default(),
+        &crate::common::config::LayoutSettings::default(),
+        None,
+    ));
+    let space = SpaceId::new(1);
+    reactor.handle_event(screen_params_event(
+        vec![CGRect::new(CGPoint::new(0., 0.), CGSize::new(1000., 1000.))],
+        vec![Some(space)],
+        vec![],
+    ));
+    reactor.handle_events(apps.make_app(1, make_windows(1)));
+    apps.requests();
+
+    let wid = WindowId::new(1, 1);
+    let window = reactor.window_manager.window(wid).expect("window exists");
+    let wsid = window.info.sys_id.expect("window has server id");
+    let old_frame = window.frame_monotonic;
+    let txid = reactor.transaction_manager.generate_next_txid(wsid);
+    let target = CGRect::new(CGPoint::new(0., 0.), CGSize::new(1000., 1000.));
+    reactor.transaction_manager.store_txid(wsid, txid, target);
+
+    let refreshed = CGRect::new(CGPoint::new(40., 40.), CGSize::new(400., 400.));
+    reactor.update_partial_window_server_info(vec![WindowServerInfo {
+        id: wsid,
+        pid: wid.pid,
+        layer: 0,
+        frame: refreshed,
+        min_frame: CGSize::ZERO,
+        max_frame: CGSize::ZERO,
+    }]);
+    assert_eq!(
+        reactor.window_manager.window(wid).unwrap().frame_monotonic,
+        old_frame
+    );
+
+    reactor.transaction_manager.clear_target_for_window(wsid);
+    reactor.update_partial_window_server_info(vec![WindowServerInfo {
+        id: wsid,
+        pid: wid.pid,
+        layer: 0,
+        frame: refreshed,
+        min_frame: CGSize::ZERO,
+        max_frame: CGSize::ZERO,
+    }]);
+    assert_eq!(
+        reactor.window_manager.window(wid).unwrap().frame_monotonic,
+        refreshed
+    );
+}
+
+#[test]
 fn rift_frame_notifications_do_not_start_drag_swap_while_mouse_down() {
     let mut apps = Apps::new();
     let mut reactor = Reactor::new_for_test(LayoutEngine::new(

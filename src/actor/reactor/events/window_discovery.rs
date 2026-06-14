@@ -26,9 +26,15 @@ impl WindowDiscoveryHandler {
             .window(wid)
             .is_some_and(|window| window.info.is_minimized);
 
+        let has_pending_target = info
+            .sys_id
+            .is_some_and(|wsid| reactor.transaction_manager.get_target_frame(wsid).is_some());
+
         if let Some(existing) = reactor.window_manager.window_mut(wid) {
             existing.info.title = info.title.clone();
-            if info.frame.size.width != 0.0 || info.frame.size.height != 0.0 {
+            if (info.frame.size.width != 0.0 || info.frame.size.height != 0.0)
+                && !has_pending_target
+            {
                 existing.frame_monotonic = info.frame;
             }
             existing.info.is_standard = info.is_standard;
@@ -318,6 +324,7 @@ impl WindowDiscoveryHandler {
                     );
                     state.is_manageable = manageable;
                     reactor.window_manager.insert_window(*wid, state);
+                    reactor.window_manager.mark_pending_first_layout_resize(*wid);
                 }
                 Self::sync_window_server_id_mapping(reactor, *wid, None, info.sys_id);
             }
@@ -357,6 +364,7 @@ impl WindowDiscoveryHandler {
             );
             state.is_manageable = manageable;
             reactor.window_manager.insert_window(wid, state);
+            reactor.window_manager.mark_pending_first_layout_resize(wid);
         }
     }
 

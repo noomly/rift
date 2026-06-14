@@ -43,16 +43,10 @@ impl WindowEventHandler {
             |wsid| reactor.window_manager.get_window_server_info(wsid),
         );
         window_state.is_manageable = is_manageable;
-        if let Some(wsid) = window_state.info.sys_id {
-            reactor.transaction_manager.store_txid(
-                wsid,
-                reactor.transaction_manager.get_last_sent_txid(wsid),
-                window_state.frame_monotonic,
-            );
-        }
 
         let server_id = window_state.info.sys_id;
         reactor.window_manager.insert_window(wid, window_state);
+        reactor.window_manager.mark_pending_first_layout_resize(wid);
 
         if is_manageable {
             let active_space = active_space_for_window(reactor, &frame, server_id);
@@ -243,7 +237,11 @@ impl WindowEventHandler {
             }
 
             if has_pending_request && !triggered_by_rift && !active_drag {
-                debug!(?last_seen, ?last_sent_txid, "Ignoring frame change while Rift request is pending");
+                debug!(
+                    ?last_seen,
+                    ?last_sent_txid,
+                    "Ignoring frame change while Rift request is pending"
+                );
                 return false;
             }
 

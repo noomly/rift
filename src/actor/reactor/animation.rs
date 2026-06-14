@@ -163,6 +163,8 @@ impl AnimationManager {
             }
 
             let target_frame = target_frame.round();
+            let pre_size_first_layout =
+                reactor.window_manager.take_pending_first_layout_resize(wid);
             let (current_frame, window_server_id, txid) = {
                 let registry = reactor.window_manager.as_mut();
                 match registry.window_mut(wid) {
@@ -209,7 +211,14 @@ impl AnimationManager {
 
             if is_active {
                 trace!(?wid, ?current_frame, ?target_frame, "Animating visible window");
-                anim.add_window(&app_state.handle, wid, current_frame, target_frame, false, txid);
+                anim.add_window(
+                    &app_state.handle,
+                    wid,
+                    current_frame,
+                    target_frame,
+                    pre_size_first_layout,
+                    txid,
+                );
                 animated_count += 1;
                 if let Some(wsid) = window_server_id {
                     reactor.transaction_manager.update_txid_entries([(wsid, txid, target_frame)]);
@@ -282,6 +291,7 @@ impl AnimationManager {
                 continue;
             }
 
+            reactor.window_manager.take_pending_first_layout_resize(wid);
             let registry = reactor.window_manager.as_mut();
             let Some(window) = registry.window_mut(wid) else {
                 debug!(?wid, "Skipping layout - window no longer exists");
