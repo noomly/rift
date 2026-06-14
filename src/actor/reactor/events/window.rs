@@ -43,16 +43,10 @@ impl WindowEventHandler {
             &reactor.window_server_info_manager.window_server_info,
         );
         window_state.is_manageable = is_manageable;
-        if let Some(wsid) = window_state.info.sys_id {
-            reactor.transaction_manager.store_txid(
-                wsid,
-                reactor.transaction_manager.get_last_sent_txid(wsid),
-                window_state.frame_monotonic,
-            );
-        }
 
         let server_id = window_state.info.sys_id;
         reactor.window_manager.windows.insert(wid, window_state);
+        reactor.window_manager.pending_first_layout_resize.insert(wid);
 
         if is_manageable {
             let active_space = active_space_for_window(reactor, &frame, server_id);
@@ -105,6 +99,7 @@ impl WindowEventHandler {
         } else {
             debug!(?wid, "Received WindowDestroyed for unknown window - ignoring");
         }
+        reactor.window_manager.pending_first_layout_resize.remove(&wid);
         reactor.window_manager.windows.remove(&wid);
         reactor.send_layout_event(LayoutEvent::WindowRemoved(wid));
 
@@ -245,7 +240,11 @@ impl WindowEventHandler {
             }
 
             if has_pending_request && !triggered_by_rift && !active_drag {
-                debug!(?last_seen, ?last_sent_txid, "Ignoring frame change while Rift request is pending");
+                debug!(
+                    ?last_seen,
+                    ?last_sent_txid,
+                    "Ignoring frame change while Rift request is pending"
+                );
                 return false;
             }
 

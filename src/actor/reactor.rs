@@ -320,6 +320,7 @@ impl Reactor {
                 window_ids: HashMap::default(),
                 visible_windows: HashSet::default(),
                 observed_window_server_ids: HashSet::default(),
+                pending_first_layout_resize: HashSet::default(),
             },
             window_server_info_manager: managers::WindowServerInfoManager {
                 window_server_info: HashMap::default(),
@@ -1189,7 +1190,9 @@ impl Reactor {
             if let Some(wid) = self.window_manager.window_ids.get(&info.id).copied() {
                 let (server_id, is_minimized, is_ax_standard, is_ax_root) =
                     if let Some(window) = self.window_manager.windows.get_mut(&wid) {
-                        if info.layer == 0 {
+                        if info.layer == 0
+                            && self.transaction_manager.get_target_frame(info.id).is_none()
+                        {
                             window.frame_monotonic = info.frame;
                         }
                         (
@@ -2348,8 +2351,8 @@ impl Reactor {
 
         let original_focus = focus_window;
 
-        let focus_quiet =
-            focus_quiet_override.unwrap_or_else(|| workspace_switch_space.map_or(Quiet::No, |_| Quiet::Yes));
+        let focus_quiet = focus_quiet_override
+            .unwrap_or_else(|| workspace_switch_space.map_or(Quiet::No, |_| Quiet::Yes));
 
         let handled_without_raise = if raise_windows.is_empty() && focus_window.is_none() {
             if matches!(

@@ -29,6 +29,7 @@ pub struct WindowManager {
     pub window_ids: HashMap<WindowServerId, WindowId>,
     pub visible_windows: HashSet<WindowServerId>,
     pub observed_window_server_ids: HashSet<WindowServerId>,
+    pub pending_first_layout_resize: HashSet<WindowId>,
 }
 
 /// Manages application state and rules
